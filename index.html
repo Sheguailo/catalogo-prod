@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Catálogo Tecnológico | Garantía y Respaldo</title>
+    <link rel="stylesheet" href="styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+
+    <header class="header">
+        <div class="container header-content">
+            <div>
+                <h1>⚡ TechStore Colombia</h1>
+                <p class="subtitle">Equipos 100% originales • 1 año de garantía • Factura electrónica</p>
+            </div>
+            <button id="btn-abrir-carrito" class="btn-carrito">
+                🛒 Carrito (<span id="contador-carrito">0</span>)
+            </button>
+        </div>
+    </header>
+
+    <main class="container">
+        <!-- Buscador y Filtros -->
+        <section class="controles">
+            <input type="text" id="buscador" placeholder="🔍 Buscar celular, televisor, reloj, código (ej: TEC-001)...">
+            <div class="filtros-grid">
+                <select id="filtro-marca">
+                    <option value="TODAS">Todas las marcas</option>
+                </select>
+                <select id="filtro-categoria">
+                    <option value="TODAS">Todas las categorías</option>
+                </select>
+            </div>
+        </section>
+
+        <!-- Contador de resultados -->
+        <p id="info-resultados" class="info-resultados">Cargando catálogo...</p>
+
+        <!-- Grid de Productos -->
+        <section id="grid-productos" class="grid-productos"></section>
+    </main>
+
+    <!-- Modal del Carrito -->
+    <div id="modal-carrito" class="modal oculto">
+        <div class="modal-contenido">
+            <div class="modal-header">
+                <h2>🛒 Tu Pedido</h2>
+                <button id="btn-cerrar-carrito" class="btn-cerrar">&times;</button>
+            </div>
+            <div id="lista-carrito" class="lista-carrito"></div>
+            <div class="modal-footer">
+                <div class="total-row">
+                    <span>Total estimado:</span>
+                    <strong id="total-carrito">$0</strong>
+                </div>
+                <button id="btn-enviar-whatsapp" class="btn-whatsapp">
+                    📲 Enviar pedido por WhatsApp
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <footer class="footer">
+        <div class="container">
+            <p>✅ Todos nuestros equipos cuentan con 1 año de garantía, respaldo de las marcas a nivel nacional, manifiestos de importación y facturación electrónica.</p>
+            <p class="horario">Horario de atención: Lunes a Viernes 8:00 AM - 5:00 PM | Sábados 8:30 AM - 12:30 PM</p>
+        </div>
+    </footer>
+
+    <script>
+        // ================= CONFIGURACIÓN =================
+        const TELEFONO_WHATSAPP = "573000000000"; // <-- PON AQUÍ TU NÚMERO DE WHATSAPP (ej: 573101234567)
+        // =================================================
+
+        let productos = [];
+        let carrito = [];
+
+        // Cargar y leer el archivo CSV
+        async function cargarCSV() {
+            try {
+                // Evita caché del navegador al actualizar precios
+                const respuesta = await fetch('productos.csv?v=' + new Date().getTime());
+                const texto = await respuesta.text();
+                procesarCSV(texto);
+            } catch (error) {
+                document.getElementById('info-resultados').innerText = "Error cargando productos.csv. Asegúrate de subirlo a GitHub.";
+                console.error(error);
+            }
+        }
+
+        function procesarCSV(texto) {
+            const lineas = texto.trim().split('\n');
+            // Saltar la primera línea (encabezados)
+            for (let i = 1; i < lineas.length; i++) {
+                const columnas = lineas[i].split(';');
+                if (columnas.length >= 5) {
+                    const precioTexto = columnas[4].trim();
+                    const precioNumero = parseInt(precioTexto.replace(/[^0-9]/g, '')) || 0;
+                    
+                    productos.push({
+                        id: columnas[0].trim(),
+                        categoria: columnas[1].trim(),
+                        marca: columnas[2].trim(),
+                        nombre: columnas[3].trim(),
+                        precioTexto: precioTexto,
+                        precioNumero: precioNumero
+                    });
+                }
+            }
+            llenarFiltros();
+            renderizarProductos(productos);
+        }
+
+        function llenarFiltros() {
+            const marcas = [...new Set(productos.map(p => p.marca))].sort();
+            const categorias = [...new Set(productos.map(p => p.categoria))].sort();
+
+            const selectMarca = document.getElementById('filtro-marca');
+            marcas.forEach(m => {
+                const opt = document.createElement('option');
+                opt.value = m;
+                opt.textContent = m;
+                selectMarca.appendChild(opt);
+            });
+
+            const selectCat = document.getElementById('filtro-categoria');
+            categorias.forEach(c => {
+                const opt = document.createElement('option');
+                opt.value = c;
+                opt.textContent = c;
+                selectCat.appendChild(opt);
+            });
+        }
+
+        function formatearMoneda(valor) {
+            return '$' + valor.toLocaleString('es-CO');
+        }
+
+        function renderizarProductos(lista) {
+            const grid = document.getElementById('grid-productos');
+            const info = document.getElementById('info-resultados');
+            grid.innerHTML = '';
+
+            info.textContent = `Mostrando ${lista.length} productos disponibles`;
+
+            lista.forEach(prod => {
+                const disponible = prod.precioNumero > 0;
+                const card = document.createElement('div');
+                card.className = 'card';
+                card.innerHTML = `
+                    <div class="card-top">
+                        <span class="badge-marca">${prod.marca}</span>
+                        <span class="badge-id">${prod.id}</span>
+                    </div>
+                    <span class="categoria-label">${prod.categoria}</span>
+                    <h3 class="producto-nombre">${prod.nombre}</h3>
+                    <div class="card-bottom">
+                        <div class="precio">${disponible ? formatearMoneda(prod.precioNumero) : prod.precioTexto}</div>
+                        ${disponible 
+                            ? `<button class="btn-agregar" onclick="agregarAlCarrito('${prod.id}')">+ Agregar</button>`
+                            : `<button class="btn-consultar" onclick="consultarDirecto('${prod.id}', '${prod.nombre}')">Consultar</button>`
+                        }
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        function filtrar() {
+            const texto = document.getElementById('buscador').value.toLowerCase();
+            const marca = document.getElementById('filtro-marca').value;
+            const categoria = document.getElementById('filtro-categoria').value;
+
+            const filtrados = productos.filter(p => {
+                const coincideTexto = p.nombre.toLowerCase().includes(texto) || 
+                                      p.id.toLowerCase().includes(texto) || 
+                                      p.marca.toLowerCase().includes(texto);
+                const coincideMarca = (marca === 'TODAS') || (p.marca === marca);
+                const coincideCat = (categoria === 'TODAS') || (p.categoria === categoria);
+                return coincideTexto && coincideMarca && coincideCat;
+            });
+
+            renderizarProductos(filtrados);
+        }
+
+        // Eventos de búsqueda
+        document.getElementById('buscador').addEventListener('input', filtrar);
+        document.getElementById('filtro-marca').addEventListener('change', filtrar);
+        document.getElementById('filtro-categoria').addEventListener('change', filtrar);
+
+        // Lógica del Carrito
+        function agregarAlCarrito(id) {
+            const prod = productos.find(p => p.id === id);
+            const existente = carrito.find(item => item.id === id);
+            if (existente) {
+                existente.cantidad++;
+            } else {
+                carrito.push({ ...prod, cantidad: 1 });
+            }
+            actualizarCarritoUI();
+        }
+
+        function cambiarCantidad(id, delta) {
+            const index = carrito.findIndex(item => item.id === id);
+            if (index !== -1) {
+                carrito[index].cantidad += delta;
+                if (carrito[index].cantidad <= 0) {
+                    carrito.splice(index, 1);
+                }
+            }
+            actualizarCarritoUI();
+        }
+
+        function actualizarCarritoUI() {
+            const totalItems = carrito.reduce((acc, item) => acc + item.cantidad, 0);
+            document.getElementById('contador-carrito').textContent = totalItems;
+
+            const lista = document.getElementById('lista-carrito');
+            lista.innerHTML = '';
+            let totalPrecio = 0;
+
+            if (carrito.length === 0) {
+                lista.innerHTML = '<p class="carrito-vacio">Tu carrito está vacío.</p>';
+            } else {
+                carrito.forEach(item => {
+                    const subtotal = item.precioNumero * item.cantidad;
+                    totalPrecio += subtotal;
+                    const div = document.createElement('div');
+                    div.className = 'item-carrito';
+                    div.innerHTML = `
+                        <div class="item-info">
+                            <strong>${item.marca} ${item.nombre}</strong>
+                            <small>${item.id} • ${formatearMoneda(item.precioNumero)} c/u</small>
+                        </div>
+                        <div class="item-controles">
+                            <button onclick="cambiarCantidad('${item.id}', -1)">-</button>
+                            <span>${item.cantidad}</span>
+                            <button onclick="cambiarCantidad('${item.id}', 1)">+</button>
+                        </div>
+                    `;
+                    lista.appendChild(div);
+                });
+            }
+
+            document.getElementById('total-carrito').textContent = formatearMoneda(totalPrecio);
+        }
+
+        function consultarDirecto(id, nombre) {
+            const msg = `Hola! 👋 Vi en su catálogo el producto *${nombre}* (Ref: ${id}) y me gustaría consultar disponibilidad y precio.`;
+            window.open(`https://wa.me/${TELEFONO_WHATSAPP}?text=${encodeURIComponent(msg)}`, '_blank');
+        }
+
+        document.getElementById('btn-enviar-whatsapp').addEventListener('click', () => {
+            if (carrito.length === 0) return alert("Agrega al menos un producto al carrito.");
+            
+            let mensaje = "Hola! 👋 Quiero hacer el siguiente pedido desde el catálogo web:\n\n";
+            let total = 0;
+            carrito.forEach(item => {
+                const sub = item.precioNumero * item.cantidad;
+                total += sub;
+                mensaje += `▪️ *${item.cantidad}x* [${item.id}] ${item.marca} ${item.nombre} - ${formatearMoneda(sub)}\n`;
+            });
+            mensaje += `\n💰 *Total estimado:* ${formatearMoneda(total)}\n\n¿Me confirman disponibilidad y medios de pago?`;
+            
+            window.open(`https://wa.me/${TELEFONO_WHATSAPP}?text=${encodeURIComponent(mensaje)}`, '_blank');
+        });
+
+        // Abrir/Cerrar Modal
+        document.getElementById('btn-abrir-carrito').addEventListener('click', () => {
+            actualizarCarritoUI();
+            document.getElementById('modal-carrito').classList.remove('oculto');
+        });
+        document.getElementById('btn-cerrar-carrito').addEventListener('click', () => {
+            document.getElementById('modal-carrito').classList.add('oculto');
+        });
+
+        cargarCSV();
+    </script>
+</body>
+</html>
