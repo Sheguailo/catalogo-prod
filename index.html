@@ -12,8 +12,8 @@
     <header class="header">
         <div class="container header-content">
             <div>
-                <h1>⚡ 3D Tech Colombia</h1>
-                <p class="subtitle">Equipos 100% originales • 1 año de garantía</p>
+                <h1>⚡ 3D Store Colombia</h1>
+                <p class="subtitle">Equipos 100% originales</p>
             </div>
             <button id="btn-abrir-carrito" class="btn-carrito">
                 🛒 Carrito (<span id="contador-carrito">0</span>)
@@ -22,7 +22,6 @@
     </header>
 
     <main class="container">
-        <!-- Buscador y Filtros -->
         <section class="controles">
             <input type="text" id="buscador" placeholder="🔍 Buscar celular, televisor, reloj, código (ej: TEC-001)...">
             <div class="filtros-grid">
@@ -35,14 +34,10 @@
             </div>
         </section>
 
-        <!-- Contador de resultados -->
         <p id="info-resultados" class="info-resultados">Cargando catálogo...</p>
-
-        <!-- Grid de Productos -->
         <section id="grid-productos" class="grid-productos"></section>
     </main>
 
-    <!-- Modal del Carrito -->
     <div id="modal-carrito" class="modal oculto">
         <div class="modal-contenido">
             <div class="modal-header">
@@ -71,33 +66,51 @@
 
     <script>
         // ================= CONFIGURACIÓN =================
-        const TELEFONO_WHATSAPP = "573185530285"; // <-- PON AQUÍ TU NÚMERO DE WHATSAPP (ej: 573101234567)
+        const TELEFONO_WHATSAPP = "573185530285"; // <-- PON AQUÍ TU NÚMERO DE WHATSAPP
         // =================================================
 
         let productos = [];
         let carrito = [];
 
-        // Cargar y leer el archivo CSV
+        const iconosCategoria = {
+            'Celulares': '📱',
+            'Combos Celulares': '📱🎁',
+            'Tablets': '📲',
+            'Televisores': '📺',
+            'Audio': '🎧',
+            'Wearables': '⌚',
+            'Hogar': '🏠',
+            'Cocina': '🍳',
+            'Monitores': '🖥️',
+            'Portátiles': '💻',
+            'Movilidad': '🛴',
+            'Energía': '🔋',
+            'Accesorios': '🔌',
+            'Streaming': '📡',
+            'Video': '📽️',
+            'Periféricos': '🖱️',
+            'Automotriz': '🚗'
+        };
+
         async function cargarCSV() {
             try {
-                // Evita caché del navegador al actualizar precios
                 const respuesta = await fetch('productos.csv?v=' + new Date().getTime());
                 const texto = await respuesta.text();
                 procesarCSV(texto);
             } catch (error) {
-                document.getElementById('info-resultados').innerText = "Error cargando productos.csv. Asegúrate de subirlo a GitHub.";
+                document.getElementById('info-resultados').innerText = "Error cargando productos.csv.";
                 console.error(error);
             }
         }
 
         function procesarCSV(texto) {
             const lineas = texto.trim().split('\n');
-            // Saltar la primera línea (encabezados)
             for (let i = 1; i < lineas.length; i++) {
                 const columnas = lineas[i].split(';');
                 if (columnas.length >= 5) {
                     const precioTexto = columnas[4].trim();
                     const precioNumero = parseInt(precioTexto.replace(/[^0-9]/g, '')) || 0;
+                    const imagen = columnas[5] ? columnas[5].trim() : '';
                     
                     productos.push({
                         id: columnas[0].trim(),
@@ -105,7 +118,8 @@
                         marca: columnas[2].trim(),
                         nombre: columnas[3].trim(),
                         precioTexto: precioTexto,
-                        precioNumero: precioNumero
+                        precioNumero: precioNumero,
+                        imagen: imagen
                     });
                 }
             }
@@ -147,15 +161,28 @@
 
             lista.forEach(prod => {
                 const disponible = prod.precioNumero > 0;
+                const iconoFallback = iconosCategoria[prod.categoria] || '📦';
+                
+                // Si tiene imagen la muestra; si falla o está vacía, muestra el ícono de la categoría
+                const bloqueVisual = prod.imagen 
+                    ? `<div class="card-img-box">
+                           <img src="${prod.imagen}" alt="${prod.nombre}" loading="lazy" 
+                                onerror="this.parentElement.innerHTML='<span class=\\'fallback-icon\\'>${iconoFallback}</span>'">
+                       </div>`
+                    : `<div class="card-img-box"><span class="fallback-icon">${iconoFallback}</span></div>`;
+
                 const card = document.createElement('div');
                 card.className = 'card';
                 card.innerHTML = `
-                    <div class="card-top">
-                        <span class="badge-marca">${prod.marca}</span>
-                        <span class="badge-id">${prod.id}</span>
+                    <div>
+                        <div class="card-top">
+                            <span class="badge-marca">${prod.marca}</span>
+                            <span class="badge-id">${prod.id}</span>
+                        </div>
+                        ${bloqueVisual}
+                        <span class="categoria-label">${prod.categoria}</span>
+                        <h3 class="producto-nombre">${prod.nombre}</h3>
                     </div>
-                    <span class="categoria-label">${prod.categoria}</span>
-                    <h3 class="producto-nombre">${prod.nombre}</h3>
                     <div class="card-bottom">
                         <div class="precio">${disponible ? formatearMoneda(prod.precioNumero) : prod.precioTexto}</div>
                         ${disponible 
@@ -185,12 +212,10 @@
             renderizarProductos(filtrados);
         }
 
-        // Eventos de búsqueda
         document.getElementById('buscador').addEventListener('input', filtrar);
         document.getElementById('filtro-marca').addEventListener('change', filtrar);
         document.getElementById('filtro-categoria').addEventListener('change', filtrar);
 
-        // Lógica del Carrito
         function agregarAlCarrito(id) {
             const prod = productos.find(p => p.id === id);
             const existente = carrito.find(item => item.id === id);
@@ -267,7 +292,6 @@
             window.open(`https://wa.me/${TELEFONO_WHATSAPP}?text=${encodeURIComponent(mensaje)}`, '_blank');
         });
 
-        // Abrir/Cerrar Modal
         document.getElementById('btn-abrir-carrito').addEventListener('click', () => {
             actualizarCarritoUI();
             document.getElementById('modal-carrito').classList.remove('oculto');
